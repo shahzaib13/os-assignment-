@@ -2,6 +2,7 @@
 #include <pthread.h>
 #include <time.h>
 #include <vector>
+#include <signal.h>
 // Custom libraries
 #include "../libraries/tcp.hpp"
 #include "../libraries/http.hpp"
@@ -30,6 +31,7 @@ void csv_output();
 // Main
 int main(int argc, char *argv[])
 {
+    signal(SIGPIPE, SIG_IGN);
     auto timestart = chrono::high_resolution_clock::now();
     try
     {
