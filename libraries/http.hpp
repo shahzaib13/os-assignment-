@@ -1,11 +1,7 @@
 #pragma once
 
 #include <iostream>
-#include <string>
-#include <fstream>
-#include <sys/stat.h>
 #include <sstream>
-#include "utils.hpp"
 using namespace std;
 
 namespace http
@@ -53,12 +49,7 @@ namespace http
             size_t header_line_end = rawrequest.find("\r\n\r\n", header_line_start);
 
             size_t body_start = header_line_start;
-            if (header_line_end == string::npos)
-            {
-
-                headers = "";
-            }
-            else
+            if (header_line_end != string::npos)
             {
                 headers = rawrequest.substr(header_line_start, header_line_end - header_line_start);
                 body_start = header_line_end + 4;
@@ -73,6 +64,7 @@ namespace http
                    body;
         }
     };
+
     class Response
     {
     public:
@@ -111,17 +103,13 @@ namespace http
             }
             string response_line_text = rawrequest.substr(0, response_line_end);
             stringstream ss(response_line_text);
-            ss >> version >> status_code >> status_msg;
+            ss >> version >> status_code;
+            getline(ss >> ws, status_msg);
             size_t header_line_start = response_line_end + 2;
             size_t header_line_end = rawrequest.find("\r\n\r\n", header_line_start);
 
             size_t body_start = header_line_start;
-            if (header_line_end == string::npos)
-            {
-
-                headers = "";
-            }
-            else
+            if (header_line_end != string::npos)
             {
                 headers = rawrequest.substr(header_line_start, header_line_end - header_line_start);
                 body_start = header_line_end + 4;
@@ -137,33 +125,51 @@ namespace http
         }
     };
 
-    inline Response request_handler(const Request &request)
+    inline http::Response http_request_handler(const http::Request &request)
     {
         try
         {
-            // Validating Request Method
             if (request.method != "GET")
-                return Response("Invalid Request", "400", "Bad Request");
-            // Path. taversal Security Check
+                return http::Response("Invalid Request", "400", "Bad Request");
+
             if (request.path.find("..") != string::npos)
-                return Response("Access Denied", "400", "Bad Request");
-            // Correcting path
-            string safepath = "./files" + request.path;
+                return http::Response("Access Denied", "403", "Forbidden");
+            // cleaning path
+
+            if (request.path == "/")
+            {
+                return http::Response("Welcome to the HTTP Server", "200", "OK");
+            }
+            string clean_path = request.path;
+            if (clean_path.rfind("./", 0) == 0)
+            {
+                clean_path.erase(0, 1);
+            }
+            else if (clean_path.empty() || clean_path[0] != '/')
+            {
+                clean_path = "/" + clean_path;
+            }
+            while (clean_path.find("//") != string::npos)
+            {
+                clean_path.replace(clean_path.find("//"), 2, "/");
+            }
+
+            string safepath = "./files" + clean_path;
             // Opening File
             ifstream file(safepath, ios::binary);
             if (!file.is_open())
-                return Response("File does not exist", "404", "Not Found");
-                
+                return http::Response("File does not exist", "404", "Not Found");
+
             stringstream file_stream;
             file_stream << file.rdbuf();
             file.close();
-            // Converting File Stream to String Data
+
             string file_data = file_stream.str();
-            return Response(file_data, "200", "OK", "Content-Length: " + to_string(file_data.length()));
+            return http::Response(file_data, "200", "OK", "Content-Length: " + to_string(file_data.length()));
         }
         catch (const exception &e)
         {
-            return Response(e.what(), "400", "Bad Request");
+            return http::Response(e.what(), "400", "Bad Request");
         }
     }
 }

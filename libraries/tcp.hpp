@@ -1,8 +1,6 @@
 #pragma once
 
 #include <arpa/inet.h>
-#include <string>
-#include <cerrno>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -77,7 +75,7 @@ namespace tcp
         }
 
         // reading cleints requets
-        ssize_t read_request(int fd, char *buffer, int buffersize)
+        inline static ssize_t read_request(int fd, char *buffer, int buffersize)
         {
             ssize_t btyesread = recv(fd, buffer, buffersize, 0);
             if (btyesread < 0)
@@ -87,7 +85,7 @@ namespace tcp
             return btyesread;
         }
         // sending response
-        ssize_t send_response(int fd, string buffer, int buffersize)
+        inline static ssize_t send_response(int fd, string buffer, int buffersize)
         {
             ssize_t btyessend = send(fd, buffer.c_str(), buffersize, 0);
             if (btyessend < 0)
@@ -100,7 +98,7 @@ namespace tcp
 
     class Client
     {
-        int fd;
+        int client_fd;
         int create_socket()
         {
             int socket_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -114,35 +112,36 @@ namespace tcp
     public:
         Client()
         {
-            fd = create_socket();
+            client_fd = create_socket();
         }
         // Destructor
         ~Client()
         {
-            if (fd >= 0)
+            if (client_fd >= 0)
             {
-                close(fd);
+                close(client_fd);
             }
         }
         // Getters
-        int get_fd() { return fd; }
+        int get_fd() { return client_fd; }
         // Connect with server
         void connect_with_server(const string &server_ip, int port)
         {
-            sockaddr_in server_address;
-            server_address.sin_family = AF_INET;
-            server_address.sin_addr.s_addr = inet_addr(server_ip.c_str());
-            server_address.sin_port = htons(port);
-            int response = connect(fd, (const sockaddr *)&server_address, sizeof(server_address));
-            if (response < 0)
-            {
+            sockaddr_in server_info;
+            server_info.sin_family = AF_INET;
+            server_info.sin_addr.s_addr = inet_addr(server_ip.c_str());
+            server_info.sin_port = htons(port);
+
+            int response = connect(client_fd, (const sockaddr *)&server_info, sizeof(server_info));
+
+            if (response < 0){
                 throw utils::custom_runtime_error(errno);
             }
         }
         // reading server response
-        ssize_t read_response(char *buffer, int buffersize)
+        inline ssize_t read_response(char *buffer, int buffersize)
         {
-            ssize_t btyesread = recv(fd, buffer, buffersize, 0);
+            ssize_t btyesread = recv(client_fd, buffer, buffersize, 0);
             if (btyesread < 0)
             {
                 throw utils::custom_runtime_error(errno);
@@ -152,7 +151,7 @@ namespace tcp
         // sending request
         ssize_t send_request(string buffer, int buffersize)
         {
-            ssize_t btyessend = send(fd, buffer.c_str(), buffersize, 0);
+            ssize_t btyessend = send(client_fd, buffer.c_str(), buffersize, 0);
             if (btyessend < 0)
             {
                 throw utils::custom_runtime_error(errno);

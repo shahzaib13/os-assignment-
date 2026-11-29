@@ -18,20 +18,18 @@ pthread_mutex_t MUTEX_LOCK = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t THREAD_COND = PTHREAD_COND_INITIALIZER;
 
 // functions
-void *worker_function(void *arg);
+void *worker_function(void*);
 void cmd_handler(int argc, char *argv[]);
 
-int main(int argc,char* argv[])
-{
+int main(int argc,char* argv[]){
     // Ignoring error signals when client closes before handler finish
     signal(SIGPIPE,SIG_IGN);
-    try
-    {
+    try{
         cmd_handler(argc,argv);
         // Creating Socket
         tcp::Server server(ip, port);
         // intializing and setting thread attribtues
-        vector<pthread_t> tids(threads);
+        vector<pthread_t> thread_ids_list(threads);
         pthread_attr_t thread_attribtues;
         pthread_attr_init(&thread_attribtues);
         pthread_attr_setscope(&thread_attribtues, PTHREAD_SCOPE_SYSTEM);
@@ -40,12 +38,12 @@ int main(int argc,char* argv[])
         {
             try{
                 
-                int thread_response = pthread_create(&tids[i], &thread_attribtues, &worker_function, &server);
+                int thread_response = pthread_create(&thread_ids_list[i], &thread_attribtues, &worker_function, nullptr);
                 if(thread_response != 0){
                     throw utils::custom_runtime_error(errno);
                 }
             }catch(const exception &e){
-                cout << e.what() << endl;
+                cerr << e.what() << endl;
             }
         }
         // Binding server to ip:port
@@ -57,31 +55,30 @@ int main(int argc,char* argv[])
         while (true)
         {
             // Accepting client connections and adding to request queues for worker thread
-            sockaddr_in client_addr;
+            sockaddr_in client_info;
             int client_fd = -1;
             // Handling this seperately, so it does not stop the loop on connection rejection
             try{
-                client_fd = server.accept_client_connections(client_addr);
+                client_fd = server.accept_client_connections(client_info);
             }
             catch(const exception &e){
-                cout << e.what() << endl;
+                cerr << e.what() << endl;
                 continue;
             }
             pthread_mutex_lock(&MUTEX_LOCK);
             connection_queue.push(client_fd);
-            pthread_cond_signal(&THREAD_COND);
             pthread_mutex_unlock(&MUTEX_LOCK);
+            pthread_cond_signal(&THREAD_COND);
         }
     }
     catch (const exception &e)
     {
-        cout << e.what() << endl;
+        cerr << e.what() << endl;
     }
 }
 
-void *worker_function(void *arg)
+void *worker_function(void*)
 {
-    tcp::Server server = *(tcp::Server *)arg;
     while (true)
     {
         int connection_fd = -1;
@@ -97,7 +94,7 @@ void *worker_function(void *arg)
             pthread_mutex_unlock(&MUTEX_LOCK);
             // reading client request
             vector<char> buffer(BUFFERSIZE,'\0');
-            server.read_request(connection_fd, buffer.data(), 1024);
+            tcp::Server::read_request(connection_fd, buffer.data(), buffer.size());
             // converting raw request to request object
             http::Request request;
             request.fromString(buffer.data());
@@ -106,14 +103,14 @@ void *worker_function(void *arg)
                 cout << request.toString() << endl;
             }
             // generating response
-            http::Response response = http::request_handler(request);
+            http::Response response = http::http_request_handler(request);
             // sending response
-            server.send_response(connection_fd, response.toString(), response.get_length());
+            tcp::Server::send_response(connection_fd, response.toString(), response.get_length());
             close(connection_fd);
         }
         catch (const exception &e)
         {
-            cout << e.what() << endl;
+            cerr << e.what() << endl;
             close(connection_fd);
         }
     }

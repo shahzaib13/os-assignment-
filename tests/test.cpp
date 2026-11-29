@@ -1,37 +1,68 @@
 #include <iostream>
+#include <cstdio>
 #include <vector>
 #include <filesystem>
+
+#include "../libraries/utils.hpp"
 using namespace std;
 
 int main()
 {
-    vector<int> st_list = {1,2,3,4,5}; // server thread
-    vector<int> ct_list = {10,20,30,40,50,100}; // client thread
-    vector<int> cr_list = {10,20,30,40,50,100}; // client request
-    string filelist = "/1kb.txt"; // file list client requests 
+    // result storage filespaths 
+    string final_result_storage_file_path = "./tests/output/result" + utils::file_storageable_time() + ".csv";
+    string temporary_data_storage_file_path = "./tests/output/temp.txt";
+    // test parameters
+    vector<string> file_list = {"/1kb.txt", "/1mb.txt", "/5mb.txt", "/10mb.txt"};
+    vector<int> backlog_list = {10, 50, 100};
+    vector<int> server_threads_list = {1, 2, 4, 8, 16};
+    vector<int> client_threads_list = {1, 2, 4, 8, 16, 32, 64};
+    vector<int> client_requests_list = {1, 4, 16};
 
-    int st_list_size = st_list.size();
-    int ct_list_size = ct_list.size();
-    int cr_list_size = cr_list.size();
-    for (int i = 0; i < st_list_size; i++)
+    // setting csv header if file does not exist
+    if (!filesystem::exists(final_result_storage_file_path))
     {
-        // running server in outerloop so that it does not have to create on every client thread/request combo
-        int st = st_list[i];
-        string server_command = "make run-server args=\"-p 8001 -t " + to_string(st) + "\" &";
-        system(server_command.c_str());
-        system("sleep 2");
-        for (int j = 0; j < ct_list_size; j++)
+        FILE *resultfile = fopen(final_result_storage_file_path.c_str(), "w");
+        string csvheader = "file, server_thread, backlog, client_thread, client_requests,time_taken_ms, total_requests, rejected_requests, total_successfull_response, total_unsucessfull_response, total_data_kb, total_data_mb\n";
+        fputs(csvheader.c_str(), resultfile);
+        fclose(resultfile);
+    }
+    // running test one by one for all test parameters combinations
+    system("make all");
+    for (size_t f = 0; f < file_list.size(); f++)
+    {
+        for (size_t h = 0; h < backlog_list.size(); h++)
         {
-            int ct = ct_list[j];
-            for (int k = 0; k < cr_list_size; k++)
+            for (size_t i = 0; i < server_threads_list.size(); i++)
             {
-                system("clear");
-                int cr = cr_list[j];
-                string client_command = "\nmake run-client args=\"-p 8001 -t " + to_string(ct) + " -r " + to_string(cr) + " -f " + filelist +" --csv\" >> ./tests/output/result.csv 2>&1";
-                system(client_command.c_str());
-                
+                string server_command = "make run-server args=\"-i 0.0.0.0 -p 8001 -t " + to_string(server_threads_list[i]) + " -b " + to_string(backlog_list[h]) + "\" &";
+                system(server_command.c_str());
+                system("sleep 2");
+                for (size_t j = 0; j < client_threads_list.size(); j++)
+                {
+                    for (size_t k = 0; k < client_requests_list.size(); k++)
+                    {
+                        system("clear");
+                        string client_command = "make run-client args=\"-i 0.0.0.0 -p 8001 -t " + to_string(client_threads_list[j]) + " -r " + to_string(client_requests_list[k]) + " -f " + file_list[f] + " --csv\" > " + temporary_data_storage_file_path;
+                        system(client_command.c_str());
+                        
+                        // reading temp file
+                        FILE *tempFile = fopen(temporary_data_storage_file_path.c_str(), "r");
+                        char buffer[1024] = {'\0'};
+                        fgets(buffer, 1024, tempFile);
+                        cout << buffer;
+                        fclose(tempFile);
+
+                        // storing result in final result file
+                        FILE *resultfile = fopen(final_result_storage_file_path.c_str(), "a");
+                        string current_result = file_list[f] + ", " + to_string(server_threads_list[i]) + ", " + to_string(backlog_list[h]) + ", " + to_string(client_threads_list[j]) + ", " + to_string(client_requests_list[k]) + ", " + buffer;
+                        fputs(current_result.c_str(), resultfile);
+                        fclose(resultfile);
+                        remove(temporary_data_storage_file_path.c_str());
+                    }
+                }
+                system("pkill -f ./server");
+                system("sleep 1");
             }
         }
-        system("pkill -f ./server");
-    }   
+    }
 }

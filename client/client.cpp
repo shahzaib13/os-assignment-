@@ -13,42 +13,21 @@ int threads = 1;
 int requests = 1;
 const int BUFFERSIZE = 64 * 1024; // 64kb
 vector<string> files = {"/1kb.txt", "/2kb.txt", "/4kb.txt", "/1mb.txt", "/5mb.txt", "/10mb.txt"};
+pthread_mutex_t MUTEX_LOCK = PTHREAD_MUTEX_INITIALIZER;
 
 // variables for logging
 double timetaken = 0;
-int rejected_requests = 0;
+int server_rejected_requests = 0;
 int successfull_response = 0;
 int unsuccessfull_response = 0;
 unsigned long long total_bytesread = 0;
 bool isOutputCSV = false;
-pthread_mutex_t MUTEX_LOCK = PTHREAD_MUTEX_INITIALIZER;
-
 // Functions
 void *worker_function(void *args);
 void cmd_handler(int argc, char *argv[]);
-void logging()
-{
-    if (isOutputCSV)
-    {
-        cout << timetaken << "," 
-        << threads * requests << "," 
-        << rejected_requests << ","
-        << successfull_response << ","
-        << unsuccessfull_response << ","
-        << total_bytesread / 1024 << ","
-        << total_bytesread / (1024 * 1024) << endl;
-    }
-    else
-    {
-        cout << "Time taken: " << timetaken << " ms" << endl;
-        cout << "Total requests: " << threads * requests << endl;
-        cout << "Total rejected requests: " << rejected_requests << endl;
-        cout << "Total successfull response: " << successfull_response << endl;
-        cout << "Total unsuccessfull response: " << unsuccessfull_response << endl;
-        cout << "Data received: " << total_bytesread / (1024) << " kb" << endl;
-        cout << "Data received: " << total_bytesread / (1024 * 1024) << "mb" << endl;
-    }
-}
+void csv_output();
+
+// Main
 int main(int argc, char *argv[])
 {
     auto timestart = chrono::high_resolution_clock::now();
@@ -57,7 +36,7 @@ int main(int argc, char *argv[])
         // handling commandline inputs
         cmd_handler(argc, argv);
         // creating thread id list
-        vector<pthread_t> tids(threads);
+        vector<pthread_t> thread_ids_list(threads);
         // intializing and setting thread attribtues
         pthread_attr_t thread_attribtues;
         pthread_attr_init(&thread_attribtues);
@@ -65,24 +44,39 @@ int main(int argc, char *argv[])
         // creating threads
         for (int i = 0; i < threads; i++)
         {
-            pthread_create(&tids[i], &thread_attribtues, &worker_function, nullptr);
+            pthread_create(&thread_ids_list[i], &thread_attribtues, &worker_function, nullptr);
         }
         // waiting / joining threads to finish work
         for (int i = 0; i < threads; i++)
         {
-            pthread_join(tids[i], nullptr);
+            pthread_join(thread_ids_list[i], nullptr);
         }
     }
     catch (const exception &e)
     {
-        cout << e.what() << endl;
+        cerr << e.what() << endl;
         return -1;
     }
     // time monitoring
     auto timefinish = chrono::high_resolution_clock::now();
     timetaken = chrono::duration_cast<chrono::milliseconds>(timefinish - timestart).count();
     // Logging
-    logging();
+    if(isOutputCSV){
+        csv_output();
+    }
+}
+
+
+void csv_output()
+{
+        cout  << timetaken << "," 
+        << threads * requests << "," 
+        << server_rejected_requests << ","
+        << successfull_response << ","
+        << unsuccessfull_response << ","
+        << total_bytesread / 1024 << ","
+        << total_bytesread / (1024 * 1024) << endl;
+    
 }
 
 void *worker_function(void *)
@@ -93,8 +87,8 @@ void *worker_function(void *)
     int unsuccessfull_response_per_thread = 0;
     int rejected_request_per_thread = 0;
     // For randomly picking files
-
     unsigned int seed = (time(nullptr) ^ (unsigned long)pthread_self());
+
     // starting server requests
     for (int i = 0; i < requests; i++)
     {
@@ -104,39 +98,42 @@ void *worker_function(void *)
             tcp::Client client;
             client.connect_with_server(ip, port);
             // randomly picking file index
-            int file_index = rand_r(&seed) % files.size();
+            int currentIDX = rand_r(&seed) % files.size();
             // sending request
-            http::Request request(files[file_index]);
-            client.send_request(request.toString(), request.get_length());
+            http::Request clientRequest(files[currentIDX]);
+            client.send_request(clientRequest.toString(), clientRequest.get_length());
             // getting response
-            vector<char> data_recv_per_chunck(BUFFERSIZE, '\0');
-            ssize_t bytesrecv_per_chunck = 0;
-            size_t bytesrecv_per_request = 0;
-            string data_recv_per_request;
+            vector<char> buffer_data(BUFFERSIZE, '\0');
+            ssize_t bytes_per_buffer = 0;
+            size_t bytes_per_response = 0;
+            string server_response_data;
             do
             {
-                bytesrecv_per_chunck = recv(client.get_fd(), data_recv_per_chunck.data(), data_recv_per_chunck.size(), 0);
-                {
-                    data_recv_per_request += data_recv_per_chunck.data();
-                    bytesrecv_per_request += bytesrecv_per_chunck;
-                }
-            } while (bytesrecv_per_chunck > 0);
+                bytes_per_buffer = recv(client.get_fd(), buffer_data.data(), buffer_data.size(), 0);
+                if (bytes_per_buffer  <= 0) break; 
+                server_response_data.append(buffer_data.data(), bytes_per_buffer);
+                bytes_per_response += bytes_per_buffer;
 
-            http::Response response;
-            response.fromString(data_recv_per_request);
+            } while (bytes_per_buffer > 0);
+
+            http::Response serverResponse;
+            serverResponse.fromString(server_response_data);
             // updating metrices
-            bytes_read_per_thread += bytesrecv_per_request;
-            if (response.status_code == "200")
+            bytes_read_per_thread += bytes_per_response;
+            if (serverResponse.status_code == "200")
                 successfull_response_per_thread++;
             else
             {
-                cout << "Error: " << response.body << ". [Status Code: " << response.status_code << " Status Message: " << response.status_msg << "]" << endl;
+                cerr << "Error: " << serverResponse.body << ". [Status Code: " << serverResponse.status_code << " Status Message: " << serverResponse.status_msg << "]";
                 unsuccessfull_response_per_thread++;
+            }
+            if(!isOutputCSV){
+                cout << "\nResponse: " << serverResponse.toString() << endl;
             }
         }
         catch (const exception &e)
         {
-            cout << e.what() << endl;
+            cerr << e.what() << endl;
             rejected_request_per_thread++;
         }
     }
@@ -145,7 +142,7 @@ void *worker_function(void *)
     total_bytesread += bytes_read_per_thread;
     successfull_response += successfull_response_per_thread;
     unsuccessfull_response += unsuccessfull_response_per_thread;
-    rejected_requests += rejected_request_per_thread;
+    server_rejected_requests += rejected_request_per_thread;
     pthread_mutex_unlock(&MUTEX_LOCK);
     return nullptr;
 }
@@ -166,12 +163,11 @@ void cmd_handler(int argc, char *argv[])
                  << "\t--thread or -t : number of threads. [Default : 1]\n"
                  << "\t--request or -r : number of requests per thread [Default : 1]\n"
                  << "\t--files or -f : list of files names.[Example: /1kb.txt,/2kb.txt,/4kb.txt]\n"
-                 << "\t--csv or -c : set output mode to test.[compatible for csv storage]\n";
+                 << "\t--csv or -c : set output mode for test.[compatible for csv storage]\n";
             exit(0);
         }
         if(current_arg == "-c" || current_arg == "--csv"){
             isOutputCSV = true;
-            i++;
             continue;
         }
         // validating command argument must have value
@@ -192,13 +188,10 @@ void cmd_handler(int argc, char *argv[])
             // checking and storing all paths seperated by ','
             for (size_t j = 0; j < raw_paths.length(); j++)
             {
-                if (raw_paths[j] == ',')
+                if (raw_paths[j] == ',' && !path.empty())
                 {
-                    if (!path.empty())
-                    {
                         files.push_back(path);
                         path = "";
-                    }
                 }
                 else
                 {
@@ -215,7 +208,7 @@ void cmd_handler(int argc, char *argv[])
         {
             int current_arg_value = atoi(argv[i + 1]);
             // validating arguments must be postive and greater than 0
-            if (current_arg_value < 1)
+            if (current_arg_value <= 0)
                 throw utils::custom_runtime_error(0, "Value must be greater than 0");
             // storing port
             else if (current_arg == "-p" || current_arg == "--port")

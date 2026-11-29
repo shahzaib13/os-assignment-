@@ -1,0 +1,289 @@
+\documentclass[manuscript,nonacm]{acmart}
+
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+
+\title{Performance Evaluation of a Multithreaded HTTP Web Server}
+\author{Shahzaib Saleem}
+
+\raggedbottom
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Performance Evaluation of a Multithreaded HTTP Web Server\par}
+  \vspace{4mm}
+  {\large Operating Systems --- Assignment 1\par}
+  \vspace{6mm}
+  {\large Shahzaib Saleem\par}
+  Roll No: BSIT-M-24-11 \\
+  BSIT 5th Semester (Morning) \\
+  University of Sahiwal \\
+  \texttt{shahzaib13118@gmail.com} \\
+  \vspace{4mm}
+  Submitted to: Sir Junaid
+\end{center}
+
+\vspace{6mm}
+
+\section*{Abstract}
+
+In this assignment I built a multithreaded HTTP web server in C++ using POSIX threads, and a
+multithreaded client to put load on it. The server uses the boss--worker model: one thread accepts
+connections and a fixed pool of worker threads serves them. To measure its performance I ran 1260
+tests with different file sizes (1\,KB to 10\,MB), listen backlog sizes and numbers of server and
+client threads. With a 1\,KB file the server reached about 4700 requests per second, and with larger
+files it transferred up to about 960\,MB/s. Adding server threads helped a lot up to 4 threads, but
+after that the gain was small. With a small backlog of 10 the server refused up to 23\% of the
+requests under heavy load, but it never crashed.
+
+\section{Introduction}
+
+A web server has to handle many users at the same time. If it serves only one request at a time,
+every other user has to wait. The aim of this assignment was to write a server that handles many
+requests at once using threads, and then to test how it behaves when the load and the settings
+change.
+
+The server supports a small part of HTTP. It accepts \texttt{GET} requests and sends back the
+requested file from a \texttt{files} folder, then closes the connection. It returns
+\texttt{404 Not Found} when the file does not exist, \texttt{400 Bad Request} for any method other
+than \texttt{GET}, and \texttt{403 Forbidden} if the path contains \texttt{..}, so that nobody can
+read files outside the \texttt{files} folder.
+
+Figure~\ref{fig:arch} shows how the server works. The main (boss) thread calls \texttt{accept()} in a
+loop and puts every new connection into a queue. The queue is protected by a mutex, and a condition
+variable is used to wake up a sleeping worker when a connection is added. The worker threads are
+created once at the start, so no thread is created per request. Each worker takes a connection from
+the queue, reads the request, sends the file and goes back to wait for the next one. The number of
+worker threads, the port and the listen backlog are given as command line arguments, and the threads
+use system scheduling scope (\texttt{PTHREAD\_SCOPE\_SYSTEM}).
+
+The client is a separate program. It starts a given number of threads, and each thread sends a given
+number of requests. For every request it opens a new connection, picks a random file from the given
+list, and reads the response until the server closes the connection. At the end it prints the total
+time, the number of successful, unsuccessful and rejected requests, and how much data it received.
+
+\begin{figure}[!htb]
+  \centering
+  \begin{tikzpicture}[
+      node distance=6mm and 8mm,
+      box/.style={draw, rounded corners, align=center, minimum height=7mm, font=\small},
+      arr/.style={-{Stealth}, thick}
+    ]
+    \node[box] (clients) {Client\\threads};
+    \node[box, right=of clients] (backlog) {Listen\\backlog};
+    \node[box, right=of backlog] (boss) {Boss thread\\\texttt{accept()}};
+    \node[box, below=of boss] (queue) {Connection queue\\(mutex + cond. var.)};
+    \node[box, below left=of queue] (w1) {Worker 1};
+    \node[box, below=of queue] (w2) {Worker 2};
+    \node[box, below right=of queue] (wn) {Worker N};
+    \node[box, below=of w2] (files) {\texttt{./files}};
+
+    \draw[arr] (clients) -- (backlog);
+    \draw[arr] (backlog) -- (boss);
+    \draw[arr] (boss) -- (queue);
+    \draw[arr] (queue) -- (w1);
+    \draw[arr] (queue) -- (w2);
+    \draw[arr] (queue) -- (wn);
+    \draw[arr] (w1) -- (files);
+    \draw[arr] (w2) -- (files);
+    \draw[arr] (wn) -- (files);
+  \end{tikzpicture}
+  \caption{Boss--worker design of the server.}
+  \label{fig:arch}
+\end{figure}
+
+\section{Experimental Setup}
+
+All tests were run on one laptop (Table~\ref{tab:machine}). The client and the server ran on the same
+machine and talked over the loopback interface, so they also shared the same CPU cores.
+
+\begin{table}[!htb]
+  \caption{Machine used for the experiments}
+  \label{tab:machine}
+  \begin{tabular}{ll}
+    \toprule
+    CPU & Apple M1 (4 performance + 4 efficiency cores) \\
+    Logical CPUs & 8 \\
+    RAM & 8 GB \\
+    OS & macOS \\
+    Compiler & g++ (clang), \texttt{-std=c++17 -pthread} \\
+    Network & loopback (client and server on same machine) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A test program (\texttt{tests/test.cpp}) ran all the experiments automatically. For every file size,
+backlog and number of server threads it started the server, then ran the client for every
+combination of client threads and requests per thread, and saved one line of results per run in a
+CSV file. After that it stopped the server and moved to the next setting. The values used are shown
+in Table~\ref{tab:params}. The number of requests per thread was kept small so that the 10\,MB tests
+could finish in a reasonable time.
+
+\begin{table}[!htb]
+  \caption{Test parameters}
+  \label{tab:params}
+  \begin{tabular}{ll}
+    \toprule
+    Files & 1 KB, 1 MB, 5 MB, 10 MB \\
+    Listen backlog & 10, 50, 100 \\
+    Server threads & 1, 2, 4, 8, 16 \\
+    Client threads & 1, 2, 4, 8, 16, 32, 64 \\
+    Requests per client thread & 1, 4, 16 \\
+    Total runs & 1260 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+I used two measures. \emph{Requests per second} is the number of successful responses divided by the
+total time, and \emph{MB/s} is the amount of data received divided by the total time. For each setting
+the runs with 1, 4 and 16 requests per thread were added together before dividing, so that very short
+runs do not give random looking values. The CSV was cleaned and turned into graphs with two small
+Python scripts.
+
+In the first version of the test, 127 runs gave no output. The reason was that the client did not
+ignore the \texttt{SIGPIPE} signal, so when the server reset a connection the client process was
+killed before it could print its result. After ignoring \texttt{SIGPIPE} in the client, all 1260 runs
+finished and printed results.
+
+\section{Results}
+
+\subsection{Server and Client Threads}
+
+Figure~\ref{fig:tput-client} shows requests per second for the 1\,KB file. With only one client
+thread, every server gives about 600 requests per second, because the client sends one request at a
+time and the extra worker threads have nothing to do. When more client threads are added the
+difference between the lines becomes clear. With one server thread the best value is 1773 requests
+per second, because one worker can only serve one connection at a time. With 2 threads this goes up
+to 3083 and with 4 threads to 4407 (Table~\ref{tab:peak}).
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/tput_vs_client.pdf}
+  \caption{Requests per second for different client thread counts (1 KB file, backlog 100).}
+  \label{fig:tput-client}
+\end{figure}
+
+Figure~\ref{fig:tput-server} shows the same data from the server side. Going from 1 to 4 server
+threads gives a big improvement, but going from 4 to 8 or 16 threads adds very little (4407, 4587 and
+4716 requests per second at 64 client threads). The M1 has only 4 performance cores, and the client
+threads were running on the same cores, so after about 4 server threads the CPU was already busy and
+more threads only added waiting and context switching. Some points are uneven, for example with 4
+client threads the value drops from 3231 at 8 server threads to 1867 at 16. Since each setting was run
+only once, a few of these jumps are probably noise.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/tput_vs_server.pdf}
+  \caption{Requests per second for different server thread counts (1 KB file, backlog 100).}
+  \label{fig:tput-server}
+\end{figure}
+
+\begin{table}[!htb]
+  \caption{Peak requests per second (1 KB file, backlog 100)}
+  \label{tab:peak}
+  \begin{tabular}{rrr}
+    \toprule
+    Server threads & Peak (req/s) & At client threads \\
+    \midrule
+    1  & 1773 & 64 \\
+    2  & 3083 & 64 \\
+    4  & 4407 & 64 \\
+    8  & 4587 & 64 \\
+    16 & 4716 & 64 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{File Size}
+
+Figure~\ref{fig:mbps-file} and Table~\ref{tab:mbps} show how much data the server sent per second for
+each file size. For the 1\,KB file the rate is only about 4\,MB/s even in the best case. Here most of
+the time goes into opening and closing a connection for every request, not into sending data. For the
+1, 5 and 10\,MB files the rate is much higher, between 700 and 960\,MB/s with 4 or more server threads.
+The highest value was 962.8\,MB/s for the 5\,MB file with 8 server threads.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/mbps_vs_file.pdf}
+  \caption{Data throughput for different file sizes (32 client threads, backlog 100).}
+  \label{fig:mbps-file}
+\end{figure}
+
+With one server thread all large files give about 200 to 230\,MB/s, because only one file is sent at a
+time. With 8 and 16 threads the results are almost the same, which again shows that the machine
+reached its limit. The 10\,MB file is a little slower than the 5\,MB file. A likely reason is that the
+server reads the whole file into memory and builds the full response as one string before sending,
+and the client also keeps the whole response in memory, so a bigger file means more memory copying
+for every request.
+
+Figure~\ref{fig:mbps-client} shows the data rate as the number of client threads grows, with 8 server
+threads. For the 5 and 10\,MB files the rate goes up quickly until about 8 to 16 client threads and
+then stays around 890 to 960\,MB/s. The 1\,MB file grows more slowly and reaches about 870\,MB/s at 64
+client threads. After this point adding more clients does not make the server much faster.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/mbps_vs_client.pdf}
+  \caption{Data throughput for different client thread counts (8 server threads, backlog 100).}
+  \label{fig:mbps-client}
+\end{figure}
+
+\begin{table}[!htb]
+  \caption{Data throughput in MB/s (32 client threads, backlog 100)}
+  \label{tab:mbps}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    File & 1 thr & 2 thr & 4 thr & 8 thr & 16 thr \\
+    \midrule
+    1 KB  & 1.7   & 2.7   & 3.9   & 4.2   & 4.1 \\
+    1 MB  & 207.5 & 375.4 & 715.7 & 852.8 & 768.9 \\
+    5 MB  & 233.6 & 437.8 & 775.8 & 962.8 & 958.9 \\
+    10 MB & 231.9 & 423.4 & 713.8 & 896.0 & 881.9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Overload and Backlog}
+
+The assignment asks whether the server fails when it is overloaded, and whether it dies or refuses
+connections. Figure~\ref{fig:reject} shows the percentage of rejected requests for the three backlog
+sizes. With a backlog of 10, rejections start at 16 client threads (4.87\%) and grow to 13.91\% at 32
+and 22.97\% at 64 client threads. With a backlog of 50 almost nothing was rejected (0.33\% at 64
+threads), and with a backlog of 100 no request was rejected at all.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/reject_vs_client.pdf}
+  \caption{Rejected requests for backlog 10, 50 and 100 (all files and server thread counts).}
+  \label{fig:reject}
+\end{figure}
+
+In all 1260 runs the server kept running and served the next runs normally, so it did not crash
+under load. The rejections come from the operating system: when the listen queue is full, new
+connections are refused or reset before the server even accepts them. So the server refuses extra
+connections in a controlled way instead of dying. A larger backlog gives the boss thread more time to
+accept connections during a burst.
+
+\section{Conclusion}
+
+The boss--worker server handled all the tests without crashing. More server threads clearly improved
+performance up to about 4 threads, which matches the number of fast cores on the test machine, and
+gave only small gains after that. Small files were limited by the cost of making a new connection for
+every request, while large files reached up to about 960\,MB/s. Under heavy load a small listen
+backlog caused many rejected connections, and a backlog of 100 removed them completely.
+
+These results have some limits. Each setting was run only once, time was measured in whole
+milliseconds, and the client and server shared the same machine. In future work I would repeat every
+test a few times and take the average, run the client on a different machine, test with many
+different files and file caching, and compare different thread scheduling policies.
+
+\end{document}
