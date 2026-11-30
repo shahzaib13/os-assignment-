@@ -39,7 +39,6 @@ int main(int argc, char *argv[])
         cmd_handler(argc, argv);
         // creating thread id list
         vector<pthread_t> thread_ids_list(threads);
-        // intializing and setting thread attribtues
         pthread_attr_t thread_attribtues;
         pthread_attr_init(&thread_attribtues);
         pthread_attr_setscope(&thread_attribtues, PTHREAD_SCOPE_SYSTEM);

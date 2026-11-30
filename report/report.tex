@@ -8,6 +8,7 @@
 \author{Shahzaib Saleem}
 
 \raggedbottom
+\setlength{\footskip}{36pt}
 \renewcommand{\topfraction}{0.9}
 \renewcommand{\bottomfraction}{0.8}
 \renewcommand{\textfraction}{0.07}
@@ -17,6 +18,15 @@
 \setcounter{totalnumber}{5}
 
 \begin{document}
+
+\fancypagestyle{simple}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0pt}
+}
+\pagestyle{simple}
+\thispagestyle{simple}
 
 \begin{center}
   {\LARGE\bfseries Performance Evaluation of a Multithreaded HTTP Web Server\par}
@@ -146,8 +156,8 @@ could finish in a reasonable time.
 I used two measures. \emph{Requests per second} is the number of successful responses divided by the
 total time, and \emph{MB/s} is the amount of data received divided by the total time. For each setting
 the runs with 1, 4 and 16 requests per thread were added together before dividing, so that very short
-runs do not give random looking values. The CSV was cleaned and turned into graphs with two small
-Python scripts.
+runs do not give random looking values. The CSV was cleaned and turned into graphs in a Jupyter
+notebook using pandas and matplotlib.
 
 In the first version of the test, 127 runs gave no output. The reason was that the client did not
 ignore the \texttt{SIGPIPE} signal, so when the server reset a connection the client process was

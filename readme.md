@@ -1,6 +1,6 @@
 # Multithreaded Client & Server Using C++
 
-A simple multithreaded HTTP web server and a multithreaded client to test it.
+This is a assignment of multithreaded HTTP web server and a multithreaded client to test the server.
 
 ## Technologies
 * C++ version 17 or above
@@ -11,17 +11,16 @@ A simple multithreaded HTTP web server and a multithreaded client to test it.
 
 | File | Use |
 |---|---|
-| `server/server.cpp` | HTTP server (boss-worker thread pool) |
+| `server/server.cpp` | HTTP main server (boss-worker thread pool) |
 | `server/files/` | Files that the server can send |
 | `client/client.cpp` | Multithreaded client that sends requests to the server |
-| `libraries/tcp.hpp` | Socket code for server and client |
-| `libraries/http.hpp` | HTTP request/response and request handler |
-| `libraries/utils.hpp` | Error and time helper functions |
-| `tests/test.cpp` | Runs server and client with different threads/requests and saves results |
+| `libraries/tcp.hpp` | Socket code library for server and client |
+| `libraries/http.hpp` | HTTP request/response library and request handler function |
+| `libraries/utils.hpp` | Error and datetime formater functions library|
+| `tests/test.cpp` | Runs server and client with different configrations and saves results in file|
 | `tests/output/` | CSV results of tests |
-| `tests/scripts/` | Small shell scripts for error cases |
-| `report/clean_results.py` | Cleans the test CSV and makes data files for charts |
-| `report/plots.py` | Makes charts from the data files |
+| `tests/scripts/` | Small shell scripts for some common error cases |
+| `report/analysis.ipynb` | Jupyter notebook that cleans the test CSV and makes charts |
 | `report/report.tex` | LaTeX report |
 | `Makefile` | Build and run commands |
 
@@ -32,7 +31,6 @@ make all
 ```
 
 Remove executables:
-
 ```
 make clean
 ```
@@ -115,22 +113,15 @@ cd tests/scripts
 
 ## Charts and Report
 
-Needs Python 3 and matplotlib:
+Needs Python 3, pandas, matplotlib and ipykernel (for running the notebook):
 
 ```
-python3 -m pip install --user matplotlib
+python3 -m pip install --user pandas matplotlib ipykernel
 ```
 
-Run from inside `report`:
+Open `report/analysis.ipynb` (for example in VS Code) and run all cells.
+It reads the CSV from `tests/output`, saves the clean CSV in `report/data` and the charts in `report/figures`.
 
-```
-cd report
-python3 clean_results.py
-python3 plots.py
-```
-
-`clean_results.py` reads the CSV from `tests/output`, saves the clean CSV and chart data in `report/data`.
-`plots.py` saves the charts in `report/figures`.
 Compile the report (makes `report/report.pdf`):
 
 ```

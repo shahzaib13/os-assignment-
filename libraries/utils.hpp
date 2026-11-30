@@ -13,7 +13,7 @@ namespace utils
         return runtime_error("Error: " + msg + " " + string(strerror(error_no)) + " [Error no : " + to_string(error_no) + "]");
     }
 
-    inline string file_storageable_time()
+    inline string fix_datetime_format()
     {
         time_t now = time(nullptr);
         string rawtime = ctime(&now);

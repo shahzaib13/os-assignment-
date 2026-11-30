@@ -136,34 +136,33 @@ namespace http
                 return http::Response("Access Denied", "403", "Forbidden");
             // cleaning path
 
-            if (request.path == "/")
+            if (request.path == "/" || request.path == "./")
             {
                 return http::Response("Welcome to the HTTP Server", "200", "OK");
             }
-            string clean_path = request.path;
-            if (clean_path.rfind("./", 0) == 0)
+            string raw_path = request.path;
+            if (raw_path.rfind("./", 0) == 0)
             {
-                clean_path.erase(0, 1);
+                raw_path.erase(0, 1);
             }
-            else if (clean_path.empty() || clean_path[0] != '/')
+            else if (raw_path.empty() || raw_path[0] != '/')
             {
-                clean_path = "/" + clean_path;
+                raw_path = "/" + raw_path;
             }
-            while (clean_path.find("//") != string::npos)
+            while (raw_path.find("//") != string::npos)
             {
-                clean_path.replace(clean_path.find("//"), 2, "/");
+                raw_path.replace(raw_path.find("//"), 2, "/");
             }
 
-            string safepath = "./files" + clean_path;
+            string safepath = "./files" + raw_path;
             // Opening File
             ifstream file(safepath, ios::binary);
             if (!file.is_open())
                 return http::Response("File does not exist", "404", "Not Found");
-
             stringstream file_stream;
             file_stream << file.rdbuf();
             file.close();
-
+            
             string file_data = file_stream.str();
             return http::Response(file_data, "200", "OK", "Content-Length: " + to_string(file_data.length()));
         }

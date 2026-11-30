@@ -54,21 +54,18 @@ int main(int argc,char* argv[]){
         cout << "Number of threads: "<< threads << "\n\n";
         while (true)
         {
-            // Accepting client connections and adding to request queues for worker thread
-            sockaddr_in client_info;
-            int client_fd = -1;
             // Handling this seperately, so it does not stop the loop on connection rejection
             try{
-                client_fd = server.accept_client_connections(client_info);
+                int client_fd = server.accept_client_connections();
+                pthread_mutex_lock(&MUTEX_LOCK);
+                connection_queue.push(client_fd);
+                pthread_mutex_unlock(&MUTEX_LOCK);
+                pthread_cond_signal(&THREAD_COND);
             }
             catch(const exception &e){
                 cerr << e.what() << endl;
                 continue;
             }
-            pthread_mutex_lock(&MUTEX_LOCK);
-            connection_queue.push(client_fd);
-            pthread_mutex_unlock(&MUTEX_LOCK);
-            pthread_cond_signal(&THREAD_COND);
         }
     }
     catch (const exception &e)

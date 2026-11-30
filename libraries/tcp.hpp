@@ -63,10 +63,9 @@ namespace tcp
             }
         }
         // accepting cleints connections
-        int accept_client_connections(sockaddr_in &client_address)
+        int accept_client_connections()
         {
-            socklen_t client_address_length = sizeof(client_address);
-            int clientfd = accept(server_fd, (struct sockaddr *)&client_address, &client_address_length);
+            int clientfd = accept(server_fd, nullptr, nullptr);
             if (clientfd < 0)
             {
                 throw utils::custom_runtime_error(errno);

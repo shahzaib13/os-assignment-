@@ -21,7 +21,6 @@ build-server : server/server.cpp libraries/tcp.hpp libraries/http.hpp libraries/
 	@$(CXX) $(CXXFLAGS) server/server.cpp -o server/server
 
 build-client : client/client.cpp libraries/tcp.hpp libraries/http.hpp libraries/utils.hpp
-	
 	@$(CXX) $(CXXFLAGS) client/client.cpp -o client/client
 
 build-test : tests/test.cpp
